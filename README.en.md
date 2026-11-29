@@ -7,7 +7,7 @@ Measures **token usage** for every AI agent on your machine and turns it into a
 agent's session logs / SQLite read-only, normalises everything into one local
 database, and serves it through a CLI report and a local web dashboard.
 
-**25 agents · Chinese/English · local data · read-only · network only to check for updates**
+**25 agents · Chinese/English · local data · read-only · online only for update checks and manual price sync**
 
 <p>
 <a href="#install"><b>↓ Install</b></a> ·
@@ -252,6 +252,64 @@ repeated scan upserts instead of double-counting.
 
 ## Changelog
 
+### 0.0.7
+
+**Added**
+
+- **Sync official prices and new Models**: `agent-token-radar pricing-sync`, or the
+  "Sync official prices" button in the dashboard footer. **Vendor pricing pages are
+  only fetched when you ask**; startup and the background scan never touch the
+  network. A price that cannot be parsed keeps its previous value and is never
+  written as 0, and the result states how many sources answered.
+- Models new on an official page (with a name and a parseable input / output price)
+  are added. Auto-discovery works for OpenAI, Anthropic, DeepSeek, Kimi and Zhipu;
+  Qwen publishes one page per model with no dependable machine-readable index, so a
+  sync can only refresh the existing `qwen3.8-flash` row.
+- On an installed build that cannot rewrite the packaged `pricing.json`, the sync
+  writes `%LOCALAPPDATA%\agent-token-radar\pricing.json`, which the next start reads
+  in preference to the packaged table.
+- Restrained motion in the dashboard: summary figures fade in when they change,
+  calendar squares ease their background and scale slightly on hover, the range /
+  language / number switches and the auto-refresh checkbox now show a real pressed
+  and checked state, and table rows hover more smoothly. All of it honours
+  `prefers-reduced-motion`.
+
+**Fixed**
+
+- **Every sync treated Kimi as a failed source.** The request preferred markdown, and
+  Kimi's docs site answers with a mirror whose pricing tables are left as empty
+  placeholders (the rows are rendered by the page), so zero models parsed and
+  coverage sat at 5/6. Preferring HTML makes all six sources parse.
+- **In-app update errors were not bilingual.** Installer failures were hardcoded
+  Chinese, so an English UI showed "Update failed: 下载失败：…". The server now sends
+  a language-independent error code and the UI translates it.
+- **A refused update only said `409 Conflict`**: the reason in the response body is
+  read now, so it says running-from-source, already-latest, or no-installer.
+- **The installer download followed a 302 onto http**: an HTTPS start is not proof of
+  an HTTPS transfer, so a non-HTTPS redirect is refused; a rejected oversized
+  download no longer leaves a `.part` file behind.
+- **The footer's sync result did not follow a language switch** and stayed Chinese on
+  an English page; it is redrawn in the current language. A refused sync shows a
+  translated sentence instead of the internal code `busy`.
+- **A first sync adding 40+ Models turned the footer into a wall of text**: the list
+  is capped at six names plus `(+N)`, so the count is still stated.
+- **The calendar tooltip repeated its entire line in the English heading**: the
+  heading was sliced on the Chinese comma, which does not exist in English, so
+  "08-14 (Friday), 826,505 tokens, about $0.0032 …" all landed in the heading and the
+  rows below repeated the numbers.
+- **A missing optional dependency made the test suite error instead of skip**:
+  without FastAPI / uvicorn / PyInstaller, `unittest discover` recorded whole groups
+  as ERROR. A new test helper was also named `_zstd`, colliding with CPython 3.14's
+  built-in extension of that name and breaking `compression.zstd`; it was renamed.
+
+**Verified**
+
+- **441** unit tests pass
+- Checked in a real browser, not just by running tests: the button and hint in both
+  languages, one real sync (6/6 sources), a refused sync, the sentence redrawn after
+  a language switch, the card fade, the tooltip in both languages, and every
+  animation and transition switched off under `prefers-reduced-motion`
+
 ### 0.0.6
 
 **Added**
@@ -416,13 +474,16 @@ and a Windows installer.
   price are costed; the rest are labelled and the coverage ratio is shown
 - **Strictly read-only** towards every third-party agent directory — nothing is
   written, moved or deleted there
-- **The only network access is the update check**: at startup it asks GitHub for
-  the latest version tag and caches the answer for 24 hours, so it is at most one
-  request a day. It reads a version tag and nothing else — **no usage data and no
-  machine identifier is sent**. With no network, or GitHub unreachable, everything
-  works exactly as before; you just see no update notice. Set
-  `AGENT_TOKEN_RADAR_NO_UPDATE_CHECK=1` to switch it off entirely
-- **The price table is hand-maintained static data**, not scraped at runtime
+- **Network access happens in exactly two places**, both under your control:
+  ① at startup it asks GitHub for the latest version tag and caches the answer for
+  24 hours, so it is at most one request a day — it reads a version tag and nothing
+  else, **no usage data and no machine identifier is sent** (set
+  `AGENT_TOKEN_RADAR_NO_UPDATE_CHECK=1` to switch that off entirely); ② only when
+  **you** run `pricing-sync` or click "Sync official prices" does it read vendor
+  pricing pages. Startup and the background scan never fetch prices on their own
+- **The price table is hand-maintained static data by default.** Never clicking
+  sync means it never goes online; a sync trusts only official pricing pages, and
+  an unparseable price keeps its old value rather than becoming 0
 - **Unsigned**, so SmartScreen may warn "unknown publisher" on first run
 - Windows installer only; on Linux use `pip install`
 
