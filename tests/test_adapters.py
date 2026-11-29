@@ -324,7 +324,7 @@ class TestDsh(_AdapterTestCase):
     adapter_cls = DshAdapter
 
     def test_mapping_and_idempotency(self) -> None:
-        from _zstd import zstd_compress
+        from _zstd_fixture import zstd_compress
 
         p = self.root / "session.v4.jsonl.zstd"
         # Two independent frames, exactly like a real DSH append-only log.
