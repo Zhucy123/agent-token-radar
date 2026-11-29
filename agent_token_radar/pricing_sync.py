@@ -40,11 +40,10 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from html import unescape
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
-from . import pricing as pricing_mod
 from .paths import _running_installed, user_state_dir
-from .pricing import BUCKETS, PRICING_PATH, PriceTable, default_pricing_path as _packaged_default_pricing_path
+from .pricing import BUCKETS, PRICING_PATH, default_pricing_path as _packaged_default_pricing_path
 
 logger = logging.getLogger(__name__)
 
@@ -1016,7 +1015,6 @@ def merge_into(
         source_total=len(results),
     )
     official_ids_by_vendor: dict[str, set[str]] = {}
-    matched_vendors: set[str] = set()
 
     for result in results:
         if result.discovers_new:
@@ -1042,21 +1040,15 @@ def merge_into(
             official_ids_by_vendor[result.vendor].add(official.model_id.lower())
             keys = _local_keys_for(official, models)
             if keys:
-                matched_vendors.add(result.vendor)
-                any_change = False
                 for key in keys:
                     entry = dict(models[key])
                     changes = _apply_fields(entry, official)
                     models[key] = entry
                     if changes:
-                        any_change = True
                         for field_name, old, new in changes:
                             report.updated.append(FieldChange(key, field_name, old, new))
-                    else:
-                        if key not in report.unchanged:
-                            report.unchanged.append(key)
-                if not any_change and official.model_id not in report.unchanged and official.model_id.lower() not in {k.lower() for k in report.unchanged}:
-                    pass
+                    elif key not in report.unchanged:
+                        report.unchanged.append(key)
                 continue
             if not result.discovers_new:
                 # A per-model page that named something we do not already
