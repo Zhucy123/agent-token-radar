@@ -298,7 +298,11 @@
     font-weight: calc(600 * var(--fw-scale, 1));
     /* 44px on touch: a 34px target is hard to hit with a thumb. */
     min-block-size: 2.125rem;
-    transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
+    transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease,
+                transform 160ms ease;
+  }
+  .ranges button:active, .lang-switch button:active, .num-switch button:active {
+    transform: translateY(1px);
   }
   .ranges button { padding: var(--space-2) var(--space-3); font-size: var(--text-base); }
   .lang-switch button, .num-switch button { padding: var(--space-1) var(--space-2); font-size: var(--text-sm); letter-spacing: .02em; }
@@ -484,6 +488,36 @@
   }
   /* :has() instead of a JS-managed class: the label follows its own checkbox. */
   .auto:has(input:checked) { color: var(--ink-ui, var(--text)); }
+  .auto input[type="checkbox"] {
+    appearance: none;
+    inline-size: 1.05rem;
+    block-size: 1.05rem;
+    margin: 0;
+    flex: 0 0 auto;
+    border: 1.5px solid var(--line);
+    border-radius: 5px;
+    background: var(--surface-raised);
+    display: grid;
+    place-items: center;
+    transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+  }
+  .auto input[type="checkbox"]::after {
+    content: "";
+    inline-size: 0.28rem;
+    block-size: 0.5rem;
+    border: solid var(--on-brand);
+    border-width: 0 2px 2px 0;
+    transform: scale(0) rotate(45deg);
+    transition: transform 160ms ease;
+  }
+  .auto input[type="checkbox"]:checked {
+    background: var(--brand);
+    border-color: var(--brand);
+  }
+  .auto input[type="checkbox"]:checked::after {
+    transform: scale(1) rotate(45deg);
+  }
+  .auto input[type="checkbox"]:active { transform: scale(0.92); }
 
   /* ---------- settings: trigger + modal ---------- */
 
@@ -1074,6 +1108,13 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
+  .card .value.is-updated {
+    animation: value-flash 420ms ease;
+  }
+  @keyframes value-flash {
+    from { opacity: .45; transform: translateY(2px); }
+    to   { opacity: 1; transform: none; }
+  }
   .card .sub {
     margin: 0;
     font-size: var(--text-xs);
@@ -1407,12 +1448,18 @@
        half a pixel once the display scales, so every square got a grey halo and
        the whole grid read as out of focus. The palest band is a real colour
        instead (see --cal-l0 below), which stays crisp at any scale. */
+      transition: background-color 220ms ease, transform 160ms ease;
   }
   .cal-cell[data-level="1"] { background: color-mix(in oklab, var(--brand) 34%, var(--panel)); }
   .cal-cell[data-level="2"] { background: color-mix(in oklab, var(--brand) 54%, var(--panel)); }
   .cal-cell[data-level="3"] { background: color-mix(in oklab, var(--brand) 76%, var(--panel)); }
   .cal-cell[data-level="4"] { background: var(--brand); }
-  .cal-cell:hover { outline: 2px solid var(--brand); outline-offset: 1px; }
+  .cal-cell:hover {
+    outline: 2px solid var(--brand);
+    outline-offset: 1px;
+    transform: scale(1.08);
+    z-index: 1;
+  }
   .cal-cell:focus-visible {
     outline: 2px solid var(--text);
     outline-offset: 2px;
@@ -1572,6 +1619,9 @@
   tbody tr:not(.model-group):nth-child(even) td {
     background: color-mix(in oklab, var(--text) 2.5%, transparent);
   }
+  tbody th, tbody td {
+    transition: background-color 160ms ease;
+  }
   tbody tr:hover th, tbody tr:hover td {
     background: color-mix(in oklab, var(--brand) 7%, transparent);
   }
@@ -1727,6 +1777,41 @@
   footer p { margin: var(--space-1) 0; max-inline-size: 90ch; margin-inline: auto; }
   .footer-providers { font-variant-numeric: tabular-nums; }
   .footer-pricing { font-size: var(--text-xs); }
+  .pricing-sync {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    margin: var(--space-3) auto 0;
+    max-inline-size: 52ch;
+  }
+  .pricing-sync-btn {
+    border: 1px solid var(--hairline);
+    background: var(--surface-raised);
+    color: var(--ink-ui, var(--text));
+    padding: var(--space-2) var(--space-4);
+    border-radius: 10px;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: calc(600 * var(--fw-scale, 1));
+    cursor: pointer;
+    box-shadow: var(--shadow-1);
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease,
+                background 160ms ease;
+  }
+  .pricing-sync-btn:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--brand) 40%, var(--hairline));
+    box-shadow: var(--shadow-2);
+  }
+  .pricing-sync-btn:active:not(:disabled) { transform: translateY(1px); }
+  .pricing-sync-btn:disabled { opacity: .6; cursor: progress; }
+  .pricing-sync-hint, .pricing-sync-status {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+  .pricing-sync-status { min-block-size: 1.2em; text-wrap: pretty; }
+  .pricing-sync-status.is-busy { color: var(--brand); }
+  .pricing-sync-status.is-error { color: var(--warn); }
   /* The peak window is a billing rule, not a footnote: it explains why a
      DeepSeek figure differs from a flat-rate calculation. */
   .footer-peak { font-size: var(--text-xs); }
