@@ -80,7 +80,8 @@ DeepSeek 有 52,539 条低谷请求（11.8B Token）和 11,795 条峰时请求�
 
 ## 数据从哪来
 
-价格全部从厂商**官方定价页**读取，每条都记了来源 URL 和读取日期：
+价格全部从厂商**官方定价页**读取，每条都记了来源 URL 和读取日期。
+2026-11-29（Asia/Shanghai，UTC+8）再次对照官网公开价目，现有条目的 input / output / cache / 分时价**均无变化**，仅将 `sources.read` 与 `_updated` 更新为当天。
 
 | vendor | 来源 | 币种 |
 |---|---|---|
@@ -132,3 +133,33 @@ Agent 日志里的模型名和厂商的 model id 经常不一致。`PriceTable.r
 WorkBuddy 的产品计费是**积分**，日志里虽有 `credit` 字段，
 但实测 126 条里只有 1 条非零，拿不到可用数值，因此不显示积分。
 它的模型若在官网上有美元价（如 `deepseek-v4.1-flash`），仍按该价估算。
+
+## 2026-11-29 官网核对（Asia/Shanghai，UTC+8）
+
+查看时间约 12:46–12:55。口径仍是 Standard / 短上下文 / 峰时（DeepSeek 另存 off-peak）；不做汇率换算。查不到的条目没有改成 0，也没有删除。
+
+| vendor | 模型（本地表） | 结果 | 来源 | 查看时间 |
+|---|---|---|---|---|
+| deepseek | deepseek-flash 及 Flash 别名；deepseek-v4-pro | 已核对无变化。峰时 0.30/1.20/0.006 与 1.32/3.96/0.044，低谷半价 | https://api-docs.deepseek.com/quick_start/pricing | 2026-11-29 12:47 Asia/Shanghai (UTC+8) |
+| openai | gpt-6.2-astra / sol，gpt-6-astra / luna / sol，gpt-6.1-sol / terra，gpt-5.6-sol / terra / luna | 已核对无变化（Standard 短上下文） | https://developers.openai.com/api/docs/pricing | 2026-11-29 12:46 Asia/Shanghai (UTC+8) |
+| anthropic | claude-sonnet-5-5、claude-sonnet-5 | 已核对无变化（5 分钟 cache write） | https://platform.claude.com/docs/en/about-claude/pricing | 2026-11-29 12:46 Asia/Shanghai (UTC+8) |
+| kimi | kimi-k3.1-pro 及其别名、kimi-k3 | 已核对无变化（5 分钟 cache write） | https://platform.kimi.ai/docs/pricing/chat | 2026-11-29 12:48 Asia/Shanghai (UTC+8) |
+| zhipu | glm-5.3、glm-5.3-flash、glm-5.3-flashx、glm-5.2 | 已核对无变化（Z.AI 国际站美元价） | https://docs.z.ai/guides/overview/pricing | 2026-11-29 12:46 Asia/Shanghai (UTC+8) |
+| qwen | qwen3.8-flash | 已核对无变化（北京区美元价 0.113 / 0.382 / 0.014 / 0.177） | https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash | 2026-11-29 12:46 Asia/Shanghai (UTC+8) |
+
+官网当时还列出了本地表尚未收录的型号（例如 OpenAI 的 `gpt-5.5`、`gpt-5.4`，Anthropic 的 Claude Opus / Fable / Haiku 新系，Kimi 的 `kimi-k3.1-pro-highspeed` 与部分 K2，Zhipu 的 `GLM-5.1` 等）。本次手工核对**没有**把它们写进 `pricing.json`。需要的话可用下面的同步命令，在官方源给出名称和可解析价格后加入。
+
+## 自动同步官网价格
+
+`python -m agent_token_radar pricing-sync`（或仪表盘页脚的「同步官网价格」）会在**你显式触发时**访问上述官方定价页（或其官方 markdown 镜像），把能解析的价格写回 `pricing.json`。启动或后台扫描时不会自动联网。
+
+规则与手工维护相同：
+
+- 解析失败或某个字段读不到：保留旧值，绝不写成 0，并在结果里标出来源失败或未覆盖
+- 新 Model：只在官方源同时给出名称和可解析的 input / output 价时才新增；虚构名称不会被发明出来
+- 已有的别名行（例如 `workbuddy/kimi-k3.1-pro`）不会因为官网列表没写这个拼写就被删除
+- `--dry-run` 只报告、不写文件
+
+目前能稳定自动发现新 Model 的厂商：OpenAI、Anthropic、DeepSeek、Kimi、Zhipu（Z.AI）。**Qwen** 的官方帮助中心是一页一个型号，没有可依赖的机器可读总目，因此同步只能刷新已有的 `qwen3.8-flash`（北京区美元价），不会自动加入其它 Qwen 型号。
+
+安装包若无法改写程序目录里的 `pricing.json`，会写到用户目录下的覆盖文件（`%LOCALAPPDATA%\agent-token-radar\pricing.json` 或 `~/.local/share/agent-token-radar/pricing.json`），下次启动优先读这份。

@@ -1,0 +1,15 @@
+{
+  "_updated": "2026-11-22",
+  "sources": {
+    "openai": { "url": "https://developers.openai.com/api/docs/pricing", "currency": "USD", "read": "2026-11-22" },
+    "kimi": { "url": "https://platform.kimi.ai/docs/pricing/chat", "currency": "USD", "read": "2026-11-22" },
+    "qwen": { "url": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash", "currency": "USD", "read": "2026-11-22" }
+  },
+  "models": {
+    "gpt-6.2-sol": { "vendor": "openai", "currency": "USD", "input": 2.00, "output": 10.00, "cache_read": 0.10, "note": "Standard, short context." },
+    "kimi-k3.1-pro": { "vendor": "kimi", "currency": "USD", "input": 2.00, "output": 10.00, "cache_read": 0.20, "cache_write": 2.00 },
+    "workbuddy/kimi-k3.1-pro": { "vendor": "kimi", "currency": "USD", "input": 2.00, "output": 10.00, "cache_read": 0.20, "cache_write": 2.00, "note": "Gateway-namespaced alias." },
+    "qwen3.8-flash": { "vendor": "qwen", "currency": "USD", "input": 0.113, "output": 0.382, "cache_read": 0.014, "cache_write": 0.177 },
+    "space-bunny": { "vendor": "other", "currency": "USD", "input": 9.99, "output": 9.99 }
+  }
+}

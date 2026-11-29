@@ -443,6 +443,12 @@
     <p id="footerNote" class="footer-caveat" data-i18n="footer.caveat">以上来源均对第三方目录严格只读</p>
     <p id="providerNote" class="footer-providers"></p>
     <p id="pricingNote" class="footer-pricing"></p>
+    <div class="pricing-sync">
+      <button type="button" id="pricingSyncBtn" class="pricing-sync-btn"
+              data-i18n="pricing.sync">同步官网价格</button>
+      <p class="pricing-sync-hint" data-i18n="pricing.syncHint">仅在点击后访问厂商官方定价页，启动时不会自动联网。查不到的价格不会写成 0。</p>
+      <p id="pricingSyncStatus" class="pricing-sync-status" role="status" aria-live="polite"></p>
+    </div>
     <p id="peakNote" class="footer-peak"></p>
     <p id="footerIcons" class="footer-icons" data-i18n="footer.icons">图标均为各 Agent 官方标识（simple-icons 或厂商站点资源）。</p>
   </footer>

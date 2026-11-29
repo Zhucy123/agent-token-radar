@@ -43,6 +43,22 @@ logger = logging.getLogger(__name__)
 
 PRICING_PATH = Path(__file__).with_name("pricing.json")
 
+
+def default_pricing_path() -> Path:
+    """The price table this process should read.
+
+    A checkout uses the packaged file. An installed or frozen build prefers
+    a per-user overlay (written when the packaged file is not writable) and
+    falls back to the packaged table when no overlay exists.
+    """
+    from .paths import _running_installed, user_state_dir
+
+    if _running_installed():
+        overlay = user_state_dir() / "pricing.json"
+        if overlay.is_file():
+            return overlay
+    return PRICING_PATH
+
 #: Buckets a row's tokens are billed in. Cache read and write are separate
 #: prices at most vendors, so they must not be folded into input.
 BUCKETS = ("input", "output", "cache_read", "cache_write")
@@ -236,7 +252,7 @@ class PriceTable:
 
     @classmethod
     def load(cls, path: Path | None = None) -> "PriceTable":
-        p = path or PRICING_PATH
+        p = path or default_pricing_path()
         try:
             with open(p, encoding="utf-8") as fh:
                 return cls(json.load(fh))

@@ -696,21 +696,33 @@
 
   /* ------------------------------------------------------------- rendering */
 
+  function setCardValue(id, text) {
+    const el = $(id);
+    if (!el) return;
+    const next = text == null ? "" : String(text);
+    if (el.textContent === next) return;
+    el.textContent = next;
+    el.classList.remove("is-updated");
+    // Restart the flash even when the class was already present.
+    void el.offsetWidth;
+    el.classList.add("is-updated");
+  }
+
   function renderCards(totals) {
-    $("v-total").textContent = fmt(totals.total_tokens);
+    setCardValue("v-total", fmt(totals.total_tokens));
     // The hit rate is computed server-side over the aggregate (SUM(cached) /
     // SUM(uncached + cached)), never by averaging per-row ratios.
     // A null means the data contradicts itself, so the card shows a dash
     // rather than a confident percentage (Number(null) would be 0).
-    $("v-hit").textContent = pct(totals.cache_hit);
+    setCardValue("v-hit", pct(totals.cache_hit));
     // "Input" here is the UNCACHED input, not the raw input column: agents
     // disagree about whether input_tokens already contains the cache buckets
     // (Codex includes it, DSH does not), so the raw column is not comparable
     // across agents. See UNCACHED_INPUT_SQL in store.py.
-    $("v-input").textContent = fmt(totals.uncached_input_tokens);
-    $("v-output").textContent = fmt(totals.output_tokens);
-    $("v-cache").textContent = fmt(totals.cache_read_tokens);
-    $("v-reasoning").textContent = fmt(totals.reasoning_tokens);
+    setCardValue("v-input", fmt(totals.uncached_input_tokens));
+    setCardValue("v-output", fmt(totals.output_tokens));
+    setCardValue("v-cache", fmt(totals.cache_read_tokens));
+    setCardValue("v-reasoning", fmt(totals.reasoning_tokens));
 
     // Cost. The number alone would read as a bill, so the coverage travels with
     // it: a total that quietly drops the unpriced Models is a subset, and the
@@ -719,7 +731,7 @@
     const ratio = Number(totals.priced_ratio || 0);
     const costEl = $("v-cost");
     const subEl = $("v-cost-sub");
-    if (costEl) costEl.textContent = money(cost);
+    if (costEl) setCardValue("v-cost", money(cost));
     if (subEl) {
       // Below full coverage the card states the gap instead of hiding it.
       subEl.textContent = ratio < 0.999
@@ -2344,6 +2356,55 @@
     }
   }
 
+  async function syncOfficialPrices() {
+    const btn = $("pricingSyncBtn");
+    const status = $("pricingSyncStatus");
+    if (btn) btn.disabled = true;
+    if (status) {
+      status.className = "pricing-sync-status is-busy";
+      status.textContent = t("pricing.syncRunning");
+    }
+    try {
+      const r = await api("/api/pricing/sync", { method: "POST" });
+      if (!r || r.ok === false) {
+        throw new Error((r && (r.error || r.detail)) || "sync failed");
+      }
+      const updated = r.updated_count || 0;
+      const added = r.added_count || 0;
+      const failed = r.failed_count || (r.failed_sources || []).length;
+      const coverage = r.source_coverage || "";
+      let msg = (updated || added || failed)
+        ? t("pricing.syncDone", { updated, added, failed, coverage })
+        : t("pricing.syncNone", { coverage });
+      const extras = [];
+      if (r.added && r.added.length) {
+        extras.push(t("pricing.syncAdded", { items: r.added.join(", ") }));
+      }
+      if (r.failed_sources && r.failed_sources.length) {
+        extras.push(t("pricing.syncFailedSources", {
+          items: r.failed_sources.map((s) => s.vendor).join(", "),
+        }));
+      }
+      if (r.kept_unlisted && r.kept_unlisted.length) {
+        const shown = r.kept_unlisted.slice(0, 8).join(", ");
+        const more = r.kept_unlisted.length > 8 ? "…" : "";
+        extras.push(t("pricing.syncKept", { items: shown + more }));
+      }
+      if (status) {
+        status.className = "pricing-sync-status";
+        status.textContent = extras.length ? `${msg} ${extras.join(" ")}` : msg;
+      }
+      await load();
+    } catch (e) {
+      if (status) {
+        status.className = "pricing-sync-status is-error";
+        status.textContent = t("pricing.syncFailed", { detail: e.message || e });
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async function refresh() {
     setStatus(t("status.scanning"), true);
     try {
@@ -3720,6 +3781,7 @@
     syncNumButtons();
 
     $("refreshBtn").addEventListener("click", refresh);
+    $("pricingSyncBtn")?.addEventListener("click", syncOfficialPrices);
     $("autoScan").addEventListener("change", (ev) => {
       if (ev.target.checked) startAuto(); else stopAuto();
     });
