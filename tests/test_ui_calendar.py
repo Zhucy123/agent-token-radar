@@ -17,7 +17,11 @@ contract is read out of the source.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -36,6 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "agent_token_radar" / "static" / "app.js"
 INDEX_HTML = ROOT / "agent_token_radar" / "static" / "index.html"
 APP_CSS = ROOT / "agent_token_radar" / "static" / "app.css"
+NODE = shutil.which("node")
 
 
 class CalendarApiTests(unittest.TestCase):
@@ -316,6 +321,74 @@ class CalendarFrontendTests(unittest.TestCase):
         self.assertIn('"cal.tipPartial"', js)
         self.assertIn("priced_ratio < 0.999", js)
 
+    def test_tooltip_heading_is_not_sliced_out_of_the_label(self) -> None:
+        """Splitting the composed label on the ideographic comma broke English.
+
+        calendarDayLabel joins the date, the tokens and the cost with the
+        language separator, so slicing the result on "，" left an English
+        tooltip with ONE long heading ("08-14 (Friday), 826,505 tokens, about
+        $0.0032, ...") and the same numbers repeated in the rows underneath.
+        Both helpers are executed here, so the heading is checked against
+        real output rather than against the shape of the source.
+        """
+        body = "\n".join([
+            "const day = { day: \"2026-08-14\", weekday: 4, total_tokens: 826505,"
+            "              cost_usd: 0.0032, priced_ratio: 0.021 };"
+            "return {"
+            "  head: calendarDayHead(day), "
+            "  label: calendarDayLabel(day), "
+            "  emptyHead: calendarDayHead({ day: \"2026-08-15\", weekday: 5, "
+            "    total_tokens: 0, cost_usd: null, priced_ratio: 0 }), "
+            "};",
+        ])
+        out = self._run_frontend(body, lang="en")
+        self.assertEqual(out["head"], "08-14 (Friday)")
+        self.assertEqual(out["emptyHead"], "08-15 (Saturday)")
+        self.assertNotIn("826,505", out["head"])
+        self.assertIn("826,505 tokens", out["label"])
+        self.assertIn(", about $0.0032", out["label"])
+
+    def _run_frontend(self, body: str, *, lang: str = "en") -> dict:
+        """Execute the real calendar helpers from app.js in node."""
+        if not NODE:
+            self.skipTest("node not available")
+        js = self._js()
+        pieces = []
+        for name in ("function calendarDayLabel(d)", "function calendarDayHead(d)",
+                     "function shortDay2(iso)"):
+            start = js.index(name)
+            end = js.index("\n  }", start) + 4
+            pieces.append(js[start:end])
+        script = "\n".join([
+            "const STRINGS = %s;",
+            "const t = (key, vars) => {",
+            "  let s = STRINGS[key] || key;",
+            "  for (const [k, v] of Object.entries(vars || {})) {",
+            "    s = s.split(\"{\" + k + \"}\").join(v);",
+            "  }",
+            "  return s;",
+            "};",
+            "const fmt = (n) => Number(n).toLocaleString(\"en-US\");",
+            "const money = (n) => \"$\" + Number(n).toFixed(4);",
+            "const pct = (r) => (Number(r) * 100).toFixed(1) + \"%%\";",
+            "%s",
+            "const out = (() => { %s })();",
+            "console.log(JSON.stringify(out));",
+        ])
+        code = script % (json.dumps(STRINGS[lang], ensure_ascii=False),
+                         "\n".join(pieces), body)
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False,
+                                         encoding="utf-8") as fh:
+            fh.write(code)
+            path = fh.name
+        try:
+            res = subprocess.run([NODE, path], capture_output=True, text=True,
+                                 encoding="utf-8", timeout=30)
+        finally:
+            Path(path).unlink(missing_ok=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(res.stdout, f"no output from node: {res.stderr!r}")
+        return json.loads(res.stdout)
     def test_clicking_a_day_focuses_it_on_the_whole_page(self) -> None:
         js = self._js()
         m = re.search(r"function wireCalendar\(grid\)\s*\{(.*?)\n  \}", js, re.S)

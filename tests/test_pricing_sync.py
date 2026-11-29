@@ -9,7 +9,9 @@ today.
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from decimal import Decimal
@@ -17,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from agent_token_radar import cli
+from agent_token_radar.i18n import STRINGS
 from agent_token_radar.pricing_sync import (
     OfficialModel,
     SourceResult,
@@ -429,6 +432,88 @@ class CliTests(unittest.TestCase):
             self.assertIn("gpt-9-fixture", text)
             self.assertNotIn("Official price sync", text)
 
+
+
+class PricingSyncUiTests(unittest.TestCase):
+    """The footer control: strings in both languages, and a redrawable status."""
+
+    def setUp(self) -> None:
+        self.js = (ROOT / "agent_token_radar" / "static" / "app.js").read_text(
+            encoding="utf-8")
+        self.html = (ROOT / "agent_token_radar" / "static" / "index.html").read_text(
+            encoding="utf-8")
+
+    def test_the_button_is_in_the_footer_with_a_translated_label(self) -> None:
+        self.assertIn('id="pricingSyncBtn"', self.html)
+        self.assertIn('data-i18n="pricing.sync"', self.html)
+        # The hint has to say the network is only touched on click: that is the
+        # whole reason a sync path is acceptable in a local usage tool.
+        self.assertIn('data-i18n="pricing.syncHint"', self.html)
+
+    def test_every_pricing_key_has_a_sentence_in_both_languages(self) -> None:
+        keys = sorted(set(re.findall(r'"pricing\.[a-zA-Z]+"', self.js + self.html)))
+        keys = [k.strip('"') for k in keys]
+        self.assertTrue(keys, "no pricing keys referenced")
+        for key in keys:
+            for lang in ("zh", "en"):
+                self.assertIn(key, STRINGS[lang], f"{key} missing from {lang}")
+                self.assertTrue(STRINGS[lang][key].strip(), f"{key} blank in {lang}")
+            self.assertRegex(STRINGS["zh"][key], r"[\u4e00-\u9fff]")
+            self.assertNotRegex(STRINGS["en"][key], r"[\u4e00-\u9fff]",
+                                f"{key} leaks Chinese into en")
+
+    def test_the_status_sentence_can_be_redrawn_after_a_language_switch(self) -> None:
+        """The result is stored as data and rendered by renderSyncStatus().
+
+        setLang() translates data-i18n nodes, but the sync result is a composed
+        sentence. Writing the finished text straight into the node left an
+        English page showing the Chinese result -- verified in a browser before
+        the fix. So the report goes into state and the sentence is built on
+        every render, and setLang() has to call that renderer.
+        """
+        self.assertIn("state.syncReport = r;", self.js)
+        self.assertIn("state.syncError =", self.js)
+        start = self.js.index("async function setLang(lang)")
+        end = self.js.index("\n  }", start)
+        body = self.js[start:end]
+        self.assertIn("renderSyncStatus()", body)
+
+    def test_a_rejected_sync_shows_the_reason_not_the_status_line(self) -> None:
+        """api() throws "409 Conflict"; the body carries the actual reason."""
+        start = self.js.index("async function syncOfficialPrices()")
+        end = self.js.index("\n  }", start)
+        body = self.js[start:end]
+        self.assertIn('fetch("/api/pricing/sync"' , body)
+        self.assertIn("resp.json()", body)
+        self.assertIn("r.error", body)
+
+    def test_a_long_model_list_is_summarized(self) -> None:
+        """44 new Models must not turn the footer into a wall of text."""
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        start = self.js.index("function summarizeList(items, limit = 6)")
+        end = self.js.index("\n  }", start) + 4
+        script = "\n".join([
+            self.js[start:end],
+            "console.log(JSON.stringify([",
+            "  summarizeList([\"a\", \"b\"]),",
+            "  summarizeList([\"a\", \"b\", \"c\", \"d\", \"e\", \"f\", \"g\"]),",
+            "  summarizeList([\"a\", \"b\"], 1),",
+            "]));",
+        ])
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False,
+                                         encoding="utf-8") as fh:
+            fh.write(script)
+            path = fh.name
+        try:
+            res = subprocess.run([node, path], capture_output=True, text=True,
+                                 encoding="utf-8", timeout=30)
+        finally:
+            Path(path).unlink(missing_ok=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(json.loads(res.stdout),
+                         ["a, b", "a, b, c, d, e, f (+1)", "a (+1)"])
 
 if __name__ == "__main__":
     unittest.main()

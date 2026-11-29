@@ -35,6 +35,11 @@
     agents: [],     // adapter display info
     data: null,     // last overview payload
     trend: null,
+    // Last price-sync result / failure. Kept as data, not as finished text,
+    // so a language switch can redraw the footer sentence in the new
+    // language instead of leaving the old one on screen.
+    syncReport: null,
+    syncError: null,
   };
 
   /* The section jump bar is data-driven, like SETTINGS below: one entry per
@@ -2365,44 +2370,89 @@
       status.textContent = t("pricing.syncRunning");
     }
     try {
-      const r = await api("/api/pricing/sync", { method: "POST" });
-      if (!r || r.ok === false) {
-        throw new Error((r && (r.error || r.detail)) || "sync failed");
+      // fetch, not api(): api() throws "409 Conflict" and drops the body, and
+      // this endpoint's 409 (a scan already holds the lock) and 500 (a fetch or
+      // parse blew up) both carry the reason in JSON. Without it the footer
+      // would only ever say "409 Conflict".
+      const resp = await fetch("/api/pricing/sync", { method: "POST" });
+      let r = null;
+      try { r = await resp.json(); } catch { r = null; }
+      if (!resp.ok || !r || r.ok === false) {
+        throw new Error((r && r.error) || `${resp.status} ${resp.statusText}`);
       }
-      const updated = r.updated_count || 0;
-      const added = r.added_count || 0;
-      const failed = r.failed_count || (r.failed_sources || []).length;
-      const coverage = r.source_coverage || "";
-      let msg = (updated || added || failed)
-        ? t("pricing.syncDone", { updated, added, failed, coverage })
-        : t("pricing.syncNone", { coverage });
-      const extras = [];
-      if (r.added && r.added.length) {
-        extras.push(t("pricing.syncAdded", { items: r.added.join(", ") }));
-      }
-      if (r.failed_sources && r.failed_sources.length) {
-        extras.push(t("pricing.syncFailedSources", {
-          items: r.failed_sources.map((s) => s.vendor).join(", "),
-        }));
-      }
-      if (r.kept_unlisted && r.kept_unlisted.length) {
-        const shown = r.kept_unlisted.slice(0, 8).join(", ");
-        const more = r.kept_unlisted.length > 8 ? "…" : "";
-        extras.push(t("pricing.syncKept", { items: shown + more }));
-      }
-      if (status) {
-        status.className = "pricing-sync-status";
-        status.textContent = extras.length ? `${msg} ${extras.join(" ")}` : msg;
-      }
+      state.syncReport = r;
+      state.syncError = null;
+      renderSyncStatus();
       await load();
     } catch (e) {
-      if (status) {
-        status.className = "pricing-sync-status is-error";
-        status.textContent = t("pricing.syncFailed", { detail: e.message || e });
-      }
+      state.syncReport = null;
+      state.syncError = (e && e.message) || String(e);
+      renderSyncStatus();
     } finally {
       if (btn) btn.disabled = false;
     }
+  }
+
+  /** Name at most ``limit`` items, then say how many were left out.
+   *
+   * A first sync can add 40+ Models; joining them all turned the footer note
+   * into a wall of text that pushed the rest of the page down. The count is
+   * kept so nothing is silently hidden.
+   */
+  function summarizeList(items, limit = 6) {
+    const shown = items.slice(0, limit).join(", ");
+    const rest = items.length - limit;
+    return rest > 0 ? `${shown} (+${rest})` : shown;
+  }
+
+  /** Draw the last sync result in the CURRENT language.
+   *
+   * The sentence is built from the report (numbers, ids, vendor names), not
+   * stored as finished text: setLang() has to be able to redraw it, or the
+   * footer keeps the previous language's sentence after a switch -- the same
+   * staleness setLang() already fixes for the status bar and the date hint.
+   */
+  function renderSyncStatus() {
+    const status = $("pricingSyncStatus");
+    if (!status) return;
+    if (state.syncError) {
+      status.className = "pricing-sync-status is-error";
+      // "busy" is a code from the server, not a sentence: an operator who
+      // hits it while a scan is running deserves to know to just retry, in
+      // their own language, instead of reading the raw token.
+      const detail = state.syncError === "busy"
+        ? t("pricing.syncBusy")
+        : state.syncError;
+      status.textContent = t("pricing.syncFailed", { detail });
+      return;
+    }
+    const r = state.syncReport;
+    if (!r) {
+      status.className = "pricing-sync-status";
+      status.textContent = "";
+      return;
+    }
+    const updated = r.updated_count || 0;
+    const added = r.added_count || 0;
+    const failed = r.failed_count || (r.failed_sources || []).length;
+    const coverage = r.source_coverage || "";
+    const msg = (updated || added || failed)
+      ? t("pricing.syncDone", { updated, added, failed, coverage })
+      : t("pricing.syncNone", { coverage });
+    const extras = [];
+    if (r.added && r.added.length) {
+      extras.push(t("pricing.syncAdded", { items: summarizeList(r.added) }));
+    }
+    if (r.failed_sources && r.failed_sources.length) {
+      extras.push(t("pricing.syncFailedSources", {
+        items: r.failed_sources.map((s) => s.vendor).join(", "),
+      }));
+    }
+    if (r.kept_unlisted && r.kept_unlisted.length) {
+      extras.push(t("pricing.syncKept", { items: summarizeList(r.kept_unlisted) }));
+    }
+    status.className = "pricing-sync-status";
+    status.textContent = extras.length ? `${msg} ${extras.join(" ")}` : msg;
   }
 
   async function refresh() {
@@ -2877,6 +2927,21 @@
     return `${head}${sep}${parts.join(sep)}`;
   }
 
+  /** Just the date + weekday line of the tooltip.
+   *
+   * The tooltip renders this as its own row and the numbers as separate rows,
+   * so it must NOT slice the composed label: the separator is language
+   * dependent (`，` vs `, `), and splitting on the Chinese comma put the whole
+   * "08-14 (Friday), 826,505 tokens, about $0.0032 …" sentence in the heading
+   * on an English page -- with the same numbers repeated underneath.
+   */
+  function calendarDayHead(d) {
+    return t("cal.tip", {
+      date: shortDay2(d.day),
+      weekday: t(`cal.w${d.weekday}`),
+    });
+  }
+
   /** MM-DD (the year is already the heading). */
   function shortDay2(iso) {
     return iso ? iso.slice(5) : "";
@@ -2909,7 +2974,7 @@
         tip.replaceChildren();
         const head = document.createElement("div");
         head.className = "tip-head";
-        head.textContent = calendarDayLabel(d).split("，")[0];
+        head.textContent = calendarDayHead(d);
         tip.appendChild(head);
         const body = document.createElement("div");
         body.className = "tip-row";
@@ -3185,6 +3250,10 @@
     // data-i18n attribute, so applyI18n() cannot reach it -- it kept saying
     // 「至」 after switching to English. Re-render it explicitly.
     renderDateLabel();
+    // The price-sync status is also a composed sentence (numbers, Model ids,
+    // vendor names) rather than a data-i18n node, so it has to be redrawn from
+    // the stored report; otherwise an English page kept the Chinese result.
+    renderSyncStatus();
     // Same for the picker's hint. It is NOT data-i18n because it also carries
     // validation errors ("the start is after the end"), and a blanket
     // translation pass would overwrite an error the user is still reading.
