@@ -237,7 +237,7 @@ class TestSessionTitles(unittest.TestCase):
         """The compressed bytes do not contain the literal marker."""
         import os
 
-        from _zstd import zstd_compress
+        from _zstd_fixture import zstd_compress
 
         records = [
             {"type": "session", "id": "session-x1"},
@@ -405,7 +405,7 @@ class TestTitleSourcesByAgent(unittest.TestCase):
         """The compressed bytes do not contain the literal marker."""
         import os
 
-        from _zstd import zstd_compress
+        from _zstd_fixture import zstd_compress
 
         records = [
             {"type": "session", "id": "session-x1"},
