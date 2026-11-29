@@ -244,7 +244,15 @@ def default_fetch(url: str) -> str:
         url,
         headers={
             "User-Agent": _USER_AGENT,
-            "Accept": "text/markdown, text/html, text/plain;q=0.8, */*;q=0.5",
+            # HTML first, on purpose. Mintlify-hosted docs (Kimi) answer
+            # ``Accept: text/markdown`` with their machine-readable mirror,
+            # and that mirror carries the pricing table as empty
+            # ``<table><thead /><tbody /></table>`` stubs because the rows are
+            # rendered by JSX on the HTML page. Asking for HTML first returns
+            # the page that actually contains the numbers; the parsers strip
+            # tags themselves, and every vendor's ``.md`` URL still answers
+            # with markdown by extension, so nothing else changes.
+            "Accept": "text/html, application/xhtml+xml, text/plain;q=0.8, */*;q=0.5",
         },
         method="GET",
     )

@@ -131,6 +131,46 @@ class KimiParserTests(unittest.TestCase):
         self.assertEqual(models["kimi-k4-fixture"].input, Decimal("1.25"))
         self.assertEqual(models["kimi-k4-fixture"].output, Decimal("6.00"))
 
+    def test_markdown_mirror_has_the_tables_stubbed_out(self) -> None:
+        """Kimi's `.md` mirror is NOT a usable source, so ask for HTML.
+
+        Mintlify renders the pricing rows in JSX, and its markdown mirror keeps
+        the tables as empty ``<table><thead /><tbody /></table>`` stubs. A sync
+        that asked for ``text/markdown`` first therefore parsed zero Kimi
+        models and reported that vendor as a failed source, every time. This
+        fixture is the live mirror captured on 2026-11-29; it must stay
+        unparseable so the HTML-first request is not "simplified" back.
+        """
+        self.assertEqual(parse_kimi(_fx("kimi_markdown_mirror.html")), [])
+
+
+class FetchRequestTests(unittest.TestCase):
+    def _captured_headers(self) -> dict:
+        from agent_token_radar import pricing_sync
+
+        captured: dict[str, str] = {}
+
+        class _FakeOpener:
+            def open(self, req, timeout=None):  # noqa: ANN001, ANN202
+                captured.update({k.lower(): v for k, v in req.header_items()})
+                raise OSError("stop here")
+
+        with mock.patch.object(pricing_sync.urllib.request, "build_opener",
+                               return_value=_FakeOpener()):
+            with self.assertRaises(pricing_sync.SyncError):
+                pricing_sync.default_fetch("https://platform.kimi.ai/docs/pricing/chat")
+        return captured
+
+    def test_html_is_preferred_over_markdown(self) -> None:
+        """Asking for markdown first loses Kimi's rows entirely (see above)."""
+        accept = self._captured_headers().get("accept", "")
+        self.assertTrue(accept.startswith("text/html"), accept)
+        # The markdown mirror may still be offered as a lower-priority type.
+        html_at = accept.find("text/html")
+        md_at = accept.find("text/markdown")
+        self.assertTrue(html_at != -1)
+        if md_at != -1:
+            self.assertLess(html_at, md_at)
 
 class ZhipuParserTests(unittest.TestCase):
     def test_latest_models_and_skips_free(self) -> None:
