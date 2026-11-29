@@ -199,6 +199,17 @@ All prices are the vendor's own **USD** page; no exchange rate is applied
 anywhere. Repricing is a data edit in `agent_token_radar/pricing.json`, never a
 code change.
 
+You can also sync explicitly: `agent-token-radar pricing-sync`, or the "Sync
+official prices" button in the dashboard footer. **The app does not fetch
+vendor pages on startup.** Only official pricing pages are trusted; a price
+that cannot be parsed is never written as 0 — the previous value is kept and
+the report shows coverage. A Model that is new on an official source (name +
+parseable price) can be added the same way. Auto-discovery of new Models is
+supported for OpenAI, Anthropic, DeepSeek, Kimi, and Zhipu; Qwen's official
+help is one page per model, so a sync can only refresh the existing
+`qwen3.8-flash` row. Existing entries were re-checked against the official
+pages on 2026-11-29 (Asia/Shanghai, UTC+8); none of the prices had changed.
+
 ---
 
 ## Documentation
@@ -220,7 +231,7 @@ English.
 ```bash
 # tests (PYTHONPATH must point at tests/; dashboard tests also need fastapi / uvicorn / httpx)
 # pip install fastapi uvicorn httpx
-PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 408 tests
+PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 433 tests
 
 # scan smoke test
 python -m agent_token_radar scan

@@ -4,6 +4,7 @@
     python -m agent_token_radar stats [--range today|7d|30d|all]
                                      [--by agent|model|day|project] [--json]
     python -m agent_token_radar serve [--port 8770]
+    python -m agent_token_radar pricing-sync [--dry-run]
 
 No build step, no heavy dependencies. Only ``fastapi`` + ``uvicorn`` are
 needed for the ``serve`` subcommand (both already present in this environment).
@@ -22,6 +23,7 @@ from .scanner import Scanner
 from .store import Store
 from .i18n import DEFAULT_LANG, SUPPORTED, normalize_lang
 from .i18n import t as tr
+from .pricing_sync import sync_prices  # also used by tests patching cli.sync_prices
 
 #: Preferred dashboard port. If it is taken, ``serve`` walks upwards
 #: (8771, 8772, …) until it finds a free one — see :func:`cmd_serve`.
@@ -377,6 +379,27 @@ def cmd_desktop(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_pricing_sync(args: argparse.Namespace) -> int:
+    """Fetch official pricing pages and update ``pricing.json``.
+
+    Does not run at startup and does not talk to the network unless this
+    command (or the dashboard button) is invoked. A source that cannot be
+    parsed leaves every local row for that vendor untouched, and never
+    writes a missing price as 0.
+    """
+    from pathlib import Path as _Path
+
+    from .pricing_sync import format_report
+
+    zh = normalize_lang(getattr(args, "lang", None)) == "zh"
+    path = _Path(args.path) if getattr(args, "path", None) else None
+    report = sync_prices(dry_run=bool(args.dry_run), path=path)
+    print(format_report(report, lang="zh" if zh else "en"))
+    if report.failed_sources and not report.source_ok:
+        return 1
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="agent-token-radar",
@@ -444,6 +467,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="point the window at an already-running server instead of starting one",
     )
     pd.set_defaults(func=cmd_desktop)
+
+    pp = sub.add_parser(
+        "pricing-sync",
+        help="fetch official vendor prices and update pricing.json (never runs on its own)",
+    )
+    pp.add_argument(
+        "--dry-run", action="store_true",
+        help="fetch and report, but do not write the table",
+    )
+    pp.add_argument(
+        "--path", default=None,
+        help="pricing.json to read and write (default: the packaged table, "
+             "or a per-user overlay on an installed build)",
+    )
+    _add_lang(pp)
+    pp.set_defaults(func=cmd_pricing_sync)
     return p
 
 

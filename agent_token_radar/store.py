@@ -218,6 +218,9 @@ class Store:
         self._local = threading.local()
         self._closed = False
         self.prices = PriceTable.load()
+        # Bumped by reload_prices() so every thread-local connection rebuilds
+        # model_prices from the new table, not just the thread that synced.
+        self._price_epoch = 0
         # Whole-table statistics that do not depend on the time range. They are
         # served from here until events are written; see provider_stats().
         self._stats_cache: dict[str, Any] = {}
@@ -253,6 +256,7 @@ class Store:
                 ensure_price_table(con, self.prices)
             except Exception:
                 logger.exception("could not load the model price table")
+            self._local.price_epoch = self._price_epoch
 
     @staticmethod
     def _migrate(con: sqlite3.Connection) -> None:
@@ -324,11 +328,30 @@ class Store:
             c = sqlite3.connect(str(self.db_path))
             self._init_connection(c)
             self._local.con = c
+        if getattr(self._local, "price_epoch", None) != self._price_epoch:
+            try:
+                ensure_price_table(c, self.prices)
+            except Exception:
+                logger.exception("could not reload the model price table")
+            else:
+                self._local.price_epoch = self._price_epoch
         return c
 
     @classmethod
     def default(cls) -> "Store":
         return cls(ensure_own_dirs())
+
+    def reload_prices(self) -> None:
+        """Re-read pricing.json and rebuild the in-database price tables.
+
+        Called after an operator-triggered official price sync so the next
+        aggregate uses the new numbers without restarting the process.
+        """
+        self.prices = PriceTable.load()
+        self._price_epoch += 1
+        # Refresh this thread immediately; other threads catch up on their
+        # next ``con`` access.
+        _ = self.con
 
     def close(self) -> None:
         """Close this thread's connection. Other threads keep theirs."""

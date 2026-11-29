@@ -6,6 +6,7 @@ Endpoints (all read-only JSON except POST /api/refresh which triggers a scan):
     GET  /api/trend?range=..     -> daily series split by agent (stacked chart)
     GET  /api/scan/status        -> last scan info / background state
     POST /api/refresh            -> manual incremental scan
+    POST /api/pricing/sync       -> official price sync (explicit; never on start)
 
 A daemon thread runs an incremental scan every ``scan_interval`` seconds.
 """
@@ -416,6 +417,39 @@ def create_app(scan_interval: int = 30) -> FastAPI:
     @app.post("/api/refresh")
     def refresh() -> JSONResponse:
         return JSONResponse(state.scan())
+
+    @app.post("/api/pricing/sync")
+    def pricing_sync(dry_run: bool = Query(False)) -> JSONResponse:
+        """Fetch official list prices and merge them into pricing.json.
+
+        This is the only price-table path that reaches the network, and it
+        runs only when the operator asks -- never on process start, never
+        from the background scanner. A source that fails to parse leaves
+        that vendor's local rows untouched; a missing official figure is
+        never written as 0.
+        """
+        from .pricing_sync import sync_prices as _sync
+
+        # Serialize against a scan so a mid-sync aggregate cannot read a
+        # half-written price table. The scan lock is already the process's
+        # mutual exclusion around the store.
+        if not state.lock.acquire(timeout=30):
+            return JSONResponse(
+                {"ok": False, "error": "busy"}, status_code=409)
+        try:
+            report = _sync(dry_run=bool(dry_run))
+            if report.wrote:
+                state.store.reload_prices()
+            payload = report.as_dict()
+            payload["ok"] = True
+            return JSONResponse(payload)
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("pricing sync failed")
+            return JSONResponse(
+                {"ok": False, "error": f"{type(exc).__name__}: {exc}"},
+                status_code=500)
+        finally:
+            state.lock.release()
 
     @app.get("/api/adapters")
     def adapters() -> JSONResponse:

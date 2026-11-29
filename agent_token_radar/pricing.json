@@ -1,16 +1,16 @@
 {
   "_comment": "Official list prices, per 1,000,000 tokens, in USD. Hand-maintained: vendors change prices, so every entry carries the URL it came from and the date it was read. A model that is not here has NO price and must render as unknown -- never guess one.",
-  "_updated": "2026-11-22",
+  "_updated": "2026-11-29",
   "_note_on_units": "amount is per 1M tokens, always USD. 'input' is the cache-MISS input price. 'cache_read' is the cache-HIT input price. 'cache_write' is the cache-write price when the vendor bills it separately. Vendors that publish in CNY are recorded here at their USD page instead, so no exchange rate is involved anywhere.",
   "_note_on_peak": "A block named 'peak_hours' means the model bills by wall-clock time, not a flat rate. 'offpeak' multiplies each bucket above; it is applied per request from that request's own timestamp. See 'peak_hours' for the window.",
 
   "sources": {
-    "deepseek": { "url": "https://api-docs.deepseek.com/quick_start/pricing", "currency": "USD", "read": "2026-11-22" },
-    "openai": { "url": "https://developers.openai.com/api/docs/pricing", "currency": "USD", "read": "2026-11-22" },
-    "anthropic": { "url": "https://platform.claude.com/docs/en/about-claude/pricing", "currency": "USD", "read": "2026-11-22" },
-    "kimi": { "url": "https://platform.kimi.ai/docs/pricing/chat", "currency": "USD", "read": "2026-11-22" },
-    "zhipu": { "url": "https://docs.z.ai/guides/overview/pricing", "currency": "USD", "read": "2026-11-22" },
-    "qwen": { "url": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash", "currency": "USD", "read": "2026-11-22" }
+    "deepseek": { "url": "https://api-docs.deepseek.com/quick_start/pricing", "currency": "USD", "read": "2026-11-29" },
+    "openai": { "url": "https://developers.openai.com/api/docs/pricing", "currency": "USD", "read": "2026-11-29" },
+    "anthropic": { "url": "https://platform.claude.com/docs/en/about-claude/pricing", "currency": "USD", "read": "2026-11-29" },
+    "kimi": { "url": "https://platform.kimi.ai/docs/pricing/chat", "currency": "USD", "read": "2026-11-29" },
+    "zhipu": { "url": "https://docs.z.ai/guides/overview/pricing", "currency": "USD", "read": "2026-11-29" },
+    "qwen": { "url": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash", "currency": "USD", "read": "2026-11-29" }
   },
 
   "peak_hours_note": "DeepSeek bills by time of day. Windows below are UTC, on weekdays only, and Chinese public holidays bill off-peak all day. Off-peak is exactly half of peak. Taken from the footnote on DeepSeek's pricing page: 'Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, Monday through Friday, excluding Chinese public holidays.' Every other key here must be a vendor name.",

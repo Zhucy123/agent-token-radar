@@ -101,6 +101,8 @@ agent-token-radar stats --range all --by model  # 按 Model
 agent-token-radar stats --range all --by project
 agent-token-radar serve                         # 仪表盘 http://127.0.0.1:8770
 agent-token-radar desktop                       # 原生桌面窗口
+agent-token-radar pricing-sync                  # 从官网同步价格和新 Model（需显式运行）
+agent-token-radar pricing-sync --dry-run        # 只报告，不写文件
 ```
 
 装好之后在任意目录都能运行。
@@ -171,6 +173,8 @@ agent-token-radar desktop                       # 原生桌面窗口
 
 币种一律用官网**美元价**，任何地方都不做汇率换算。厂商调价只改 `agent_token_radar/pricing.json`，不改代码。
 
+也可以显式同步：`agent-token-radar pricing-sync`，或在仪表盘页脚点击「同步官网价格」。**启动时不会自动访问外网。** 同步只采信官方定价页；解析失败或查不到的价格不会写成 0，会保留旧值并报告覆盖率。官网新出的 Model（名称 + 可解析价格）可以一并加入。当前能自动发现新 Model 的是 OpenAI、Anthropic、DeepSeek、Kimi、Zhipu；Qwen 官方页按型号分页，同步只能刷新已有的 `qwen3.8-flash`。2026-11-29（Asia/Shanghai，UTC+8）已对照官网核对现有条目，价格无变化。
+
 ---
 
 ## 文档
@@ -189,7 +193,7 @@ agent-token-radar desktop                       # 原生桌面窗口
 ```bash
 # 测试（需要 PYTHONPATH 指向 tests；仪表盘相关测试还需要 fastapi / uvicorn / httpx）
 # pip install fastapi uvicorn httpx
-PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 408 个测试
+PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 433 个测试
 
 # 扫描冒烟
 python -m agent_token_radar scan
