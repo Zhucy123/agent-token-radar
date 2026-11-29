@@ -193,7 +193,7 @@ agent-token-radar pricing-sync --dry-run        # 只报告，不写文件
 ```bash
 # 测试（需要 PYTHONPATH 指向 tests；仪表盘相关测试还需要 fastapi / uvicorn / httpx）
 # pip install fastapi uvicorn httpx
-PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 433 个测试
+PYTHONPATH=tests python -m unittest discover -s tests -p 'test_*.py'   # 441 个测试
 
 # 扫描冒烟
 python -m agent_token_radar scan
